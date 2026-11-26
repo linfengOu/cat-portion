@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#fffaf2">
+    <meta name="description" content="根据猫咪体重、喂养阶段和猫粮热量，估算每日喂食量。">
+    <title>猫咪每日喂食量计算器</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #30233a;
+        --muted: #625567;
+        --line: #e7dbe6;
+        --paper: #ffffff;
+        --canvas: #fffaf2;
+        --soft: #fff89a;
+        --accent: #8c2863;
+        --accent-dark: #762454;
+        --accent-pale: #ffc5d8;
+        --blue: #9adcff;
+        --blue-ink: #254c6a;
+        --coral: #a12f45;
+        --coral-pale: #ffe4db;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        min-width: 320px;
+        background: var(--canvas);
+        color: var(--ink);
+        font-size: 16px;
+        line-height: 1.55;
+      }
+
+      button, input, select { font: inherit; }
+      button, a, input, select { -webkit-tap-highlight-color: transparent; }
+      a { color: var(--accent-dark); text-underline-offset: .18em; }
+      a:hover { color: #591938; }
+
+      .shell { width: min(1060px, calc(100% - 40px)); margin: 0 auto; padding: 26px 0 36px; }
+      .hero { max-width: 700px; margin-bottom: 18px; }
+      h1 { margin: 0; font-size: clamp(24px, 4vw, 34px); line-height: 1.08; letter-spacing: -.025em; }
+      .layout { display: grid; grid-template-columns: minmax(0, 1.13fr) minmax(300px, .87fr); align-items: start; gap: 20px; }
+      .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+      .panel { border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+      .form-panel { padding: 18px; }
+      .panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 14px; }
+      .panel-head h2 { margin: 0; font-size: 21px; line-height: 1.25; letter-spacing: -.025em; }
+      .panel-head p { margin: 5px 0 0; color: var(--muted); font-size: 14px; }
+      .field { min-width: 0; }
+      .field + .field { margin-top: 17px; }
+      .label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 7px; }
+      label, .field-label { color: var(--ink); font-size: 14px; font-weight: 700; }
+      .optional { color: var(--muted); font-size: 12px; font-weight: 550; }
+      .hint { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+      .input-wrap { position: relative; }
+      input[type="number"], input[type="text"], select {
+        width: 100%; min-height: 44px; border: 1px solid #9a8498; border-radius: 5px; outline: 0;
+        background: #fff; color: var(--ink); padding: 6px 9px; transition: border-color .15s ease, box-shadow .15s ease;
+      }
+      select {
+        appearance: none;
+        padding-right: 30px;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23625567' stroke-width='1.5'/%3E%3C/svg%3E");
+        background-position: right 10px center;
+        background-repeat: no-repeat;
+        background-size: 12px 8px;
+      }
+      @media (forced-colors: active) {
+        select { appearance: auto; background-image: none; }
+      }
+      input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(140, 40, 99, .15); }
+      input::placeholder { color: #756579; }
+      .with-unit input { padding-right: 55px; }
+      .suffix { position: absolute; top: 50%; right: 14px; transform: translateY(-50%); color: var(--muted); pointer-events: none; font-size: 13px; }
+      .two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+      .two-col > .field { margin-top: 0; }
+      .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+      .choices.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .choice { position: relative; min-width: 0; }
+      .choice input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+      .choice label {
+        display: flex; min-height: 54px; align-items: center; justify-content: center; padding: 10px 8px;
+        border: 1px solid #9a8498; border-radius: 5px; background: #fff; color: #625567;
+        text-align: center; cursor: pointer; transition: border-color .15s ease, background .15s ease, color .15s ease;
+      }
+      .choice input:checked + label { border-color: var(--accent); background: var(--accent-pale); color: var(--accent-dark); box-shadow: inset 0 0 0 1px var(--accent); }
+      .choice input:focus-visible + label { outline: 3px solid rgba(140, 40, 99, .3); outline-offset: 2px; }
+      .food-list { display: grid; gap: 18px; }
+      .remove-food { border: 0; min-height: 44px; padding: 0 5px; background: transparent; color: #8b5147; font-size: 13px; cursor: pointer; }
+      .remove-food:hover { color: #713329; text-decoration: underline; text-underline-offset: 3px; }
+      .food-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(158px, 1fr); align-items: end; gap: 7px 10px; }
+      .food-name-input { display: flex; align-items: center; gap: 4px; }
+      .food-name-input input { min-width: 0; }
+      .remove-food { flex: 0 0 auto; }
+      .share-help { margin-top: 6px; font-size: 12px; color: var(--muted); }
+      .share-help summary { cursor: pointer; }
+      .food-fields .field + .field { margin-top: 0; }
+      .food-fields label { display: block; margin-bottom: 7px; }
+      .food-fields input, .food-fields select { min-height: 44px; padding-top: 5px; padding-bottom: 5px; }
+      .energy-input { display: grid; grid-template-columns: minmax(0, 1fr) 105px; }
+      .energy-input input { min-width: 0; border-radius: 5px 0 0 5px; }
+      .energy-input select { margin-left: -1px; border-radius: 0 5px 5px 0; padding-left: 7px; padding-right: 26px; }
+      .percent-input { display: grid; grid-template-columns: minmax(0, 1fr) 30px; align-items: center; }
+      .percent-input input { border-radius: 5px 0 0 5px; padding-right: 7px; }
+      .percent-unit { min-height: 44px; display: grid; place-items: center; border: 1px solid #9a8498; border-left: 0; border-radius: 0 5px 5px 0; background: #f8edf7; color: var(--muted); font-size: 13px; }
+      .mix-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 13px; }
+      .mix-total { color: var(--muted); font-size: 14px; }
+      .mix-total strong { color: var(--coral); font-size: 15px; }
+      .add-food { margin-left: auto; min-height: 42px; padding: 8px 13px; border: 1px solid #4b7696; border-radius: 5px; background: var(--blue); color: var(--blue-ink); font-size: 14px; font-weight: 700; cursor: pointer; }
+      .add-food:hover:not(:disabled) { border-color: var(--accent); background: #c7ecff; }
+      .add-food:disabled { color: #625567; background: #f5edf3; cursor: not-allowed; }
+      .live-message:empty { margin: 0; }
+      .live-message { margin: 8px 0 0; color: var(--coral); font-size: 13px; }
+
+      .result-panel { position: sticky; top: 18px; overflow: hidden; }
+      .result-top { padding: 24px 24px 20px; background: var(--soft); color: var(--ink); }
+      .result-top h2 { margin: 0; font-size: 21px; }
+      .result-amount { display: flex; align-items: baseline; gap: 8px; margin-top: 13px; }
+      .result-amount strong { font-size: clamp(28px, 5vw, 38px); line-height: 1; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+      .result-amount span { color: var(--muted); font-size: 15px; }
+      .result-body { padding: 22px 24px 24px; }
+      .scenario-line { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 17px; color: var(--muted); font-size: 13px; }
+      .scenario-line strong { color: var(--ink); font-size: 14px; }
+      .portion-results { display: grid; gap: 10px; }
+      .portion-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 13px; border: 1px solid var(--line); border-radius: 0; border-width: 0 0 1px; }
+      .portion-name { min-width: 0; }
+      .portion-name strong { display: block; overflow: hidden; color: var(--ink); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+      .portion-name span { color: var(--muted); font-size: 12px; }
+      .portion-grams { flex: 0 0 auto; text-align: right; }
+      .portion-grams strong { display: block; color: var(--accent-dark); font-size: 20px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+      .portion-grams span { color: var(--muted); font-size: 12px; }
+      .formula-card { margin-top: 18px; padding: 16px; border-radius: 6px; background: #f0f7ff; }
+      .formula-title { margin: 0 0 8px; font-size: 13px; font-weight: 750; }
+      .formula-steps { display: grid; gap: 8px; margin: 0; }
+      .formula-steps > div { padding: 8px 10px; border-radius: 5px; background: var(--paper); }
+      .formula-steps dt { color: var(--muted); font-size: 13px; }
+      .formula-steps dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 2px 0 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+      .formula-steps strong { color: var(--accent-dark); }
+      .formula-steps small { font-size: 12px; font-weight: 400; }
+      .bcs-chart { margin: 12px 0; }
+      .bcs-chart summary { color: var(--accent-dark); font-weight: 700; cursor: pointer; }
+      .bcs-chart table { width: 100%; margin-top: 8px; border-collapse: collapse; background: #fff; font-size: .875rem; }
+      .bcs-chart th, .bcs-chart td { padding: 8px; border: 1px solid var(--line); text-align: left; }
+      .bcs-chart th { overflow-wrap: anywhere; }
+      .bcs-chart .ideal-score { background: var(--accent-pale); }
+      .formula-context { margin: 5px 0 0; color: var(--muted); font-size: 13px; }
+      .source-link { display: inline-flex; margin-top: 10px; font-size: 13px; font-weight: 700; }
+      details { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
+      .form-panel details { border-top: 0; padding-top: 0; }
+      .feeding-help summary { min-height: 44px; align-content: center; }
+      .feeding-help dl, .feeding-help p { margin: 0 0 8px; font-size: 13px; }
+      .feeding-help dt { font-weight: 700; }
+      .feeding-help dd { margin: 0 0 6px; color: var(--muted); }
+      .feeding-help .source-link { margin: 0 10px 0 0; }
+      summary { width: fit-content; color: var(--accent-dark); font-size: 14px; font-weight: 700; cursor: pointer; }
+      .detail-list { display: grid; gap: 12px; margin: 14px 0 0; }
+      .detail-item { padding: 11px 12px; border: 1px solid var(--line); border-radius: 5px; background: #fff; }
+      .detail-item strong { display: block; margin-bottom: 4px; font-size: 13px; }
+      .detail-item p { margin: 2px 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+      .empty-state { display: grid; min-height: 0; padding: 20px; text-align: left; }
+      .empty-inner { max-width: 280px; }
+      .empty-state h2 { margin: 0; font-size: 19px; }
+      .empty-state p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+      .ideal-box { margin-top: 19px; padding: 16px; border: 1px solid #ebcabd; border-radius: 6px; background: #fff0ea; }
+      .ideal-box h3 { margin: 0; font-size: 14px; }
+      .ideal-box p { margin: 6px 0 0; color: #6c625c; font-size: 13px; }
+      .bcs-options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+      .bcs-options label { display: inline-flex; min-height: 44px; align-items: center; gap: 4px; padding: 0 5px; cursor: pointer; }
+      .bcs-options input { margin: 0; accent-color: var(--accent); }
+      .estimate { display: none; margin-top: 11px; padding: 11px 12px; border-radius: 5px; background: #fff; color: var(--ink); font-size: 13px; }
+      .estimate.visible { display: block; }
+      .estimate strong { font-size: 16px; }
+      .fine-print { margin: 18px 0 0; color: var(--muted); font-size: 12px; }
+      [hidden] { display: none !important; }
+
+      @media (max-width: 800px) {
+        .shell { width: min(680px, calc(100% - 32px)); padding-top: 30px; }
+        .layout { grid-template-columns: minmax(0, 1fr); }
+        .result-panel { position: static; }
+      }
+
+      @media (max-width: 540px) {
+        .shell { width: calc(100% - 24px); padding-top: 14px; }
+        .hero { margin-bottom: 21px; }
+        .form-panel { padding: 12px; }
+        .result-top { padding: 21px 19px 18px; }
+        .result-body { padding: 18px 16px 20px; }
+        .choices { gap: 6px; }
+        .choice label { min-height: 50px; padding: 8px 5px; }
+        input[type="number"], input[type="text"], select { padding-left: 7px; }
+        .food-fields input[type="number"] { padding-right: 4px; }
+        .mix-footer { align-items: flex-start; }
+        .mix-total { padding-top: 7px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <section class="hero">
+        <h1>猫咪每日喂食量</h1>
+      </section>
+
+      <div class="layout">
+        <div class="stack">
+          <section class="panel form-panel" aria-label="喂养资料">
+            <fieldset class="field" style="border:0;padding:0;margin:0">
+              <legend class="field-label" style="margin-bottom:8px">喂养阶段</legend>
+              <div class="choices" role="radiogroup" aria-label="喂养阶段">
+                <div class="choice"><input id="mode-maintenance" name="mode" type="radio" value="maintenance" checked><label for="mode-maintenance">成猫维持</label></div>
+                <div class="choice"><input id="mode-loss" name="mode" type="radio" value="loss"><label for="mode-loss">成猫减重</label></div>
+                <div class="choice"><input id="mode-kitten" name="mode" type="radio" value="kitten"><label for="mode-kitten">幼猫生长</label></div>
+              </div>
+            </fieldset>
+
+            <div class="two-col">
+              <div class="field">
+                <div class="label-row"><label for="current-weight">猫咪当前体重</label></div>
+                <div class="input-wrap with-unit"><input id="current-weight" type="text" inputmode="decimal" placeholder="例如 4.5" autocomplete="off"><span class="suffix">kg</span></div>
+              </div>
+              <div class="field" id="neuter-field">
+                <div class="label-row"><span class="field-label">成猫维持情况</span></div>
+                <div class="input-wrap">
+                  <select id="maintenance-factor" aria-label="成猫维持情况">
+                    <option value="1.2" selected>已绝育</option>
+                    <option value="1.4">未绝育</option>
+                    <option value="1.0">易胖</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="field" id="target-field" hidden>
+              <div class="label-row"><label for="target-weight">目标体重</label><span class="optional">选填 · kg</span></div>
+              <div class="input-wrap with-unit"><input id="target-weight" type="text" inputmode="decimal" placeholder="填写已确认的目标体重" autocomplete="off"><span class="suffix">kg</span></div>
+              <div class="ideal-box" id="ideal-box">
+                <h3>不知道目标体重？</h3>
+                <details class="bcs-chart">
+                  <summary>在此查看猫咪体况评分图</summary>
+                  <table aria-label="猫咪体况评分（9 分制）">
+                    <thead><tr><th scope="col">评分</th><th scope="col">触摸肋骨与观察体型</th></tr></thead>
+                    <tbody>
+                      <tr><th scope="row">1–3 · 偏瘦</th><td>肋骨容易摸到，覆盖的脂肪很少，腰线明显。</td></tr>
+                      <tr><th scope="row">4 · 接近理想</th><td>肋骨容易摸到，脂肪覆盖较少，能看出腰线。</td></tr>
+                      <tr class="ideal-score"><th scope="row">5 · 理想参考</th><td>肋骨摸得到，有薄脂肪层，肋骨后方能看到腰线，腹部脂肪垫很少。</td></tr>
+                      <tr><th scope="row">6–7 · 偏重</th><td>肋骨上脂肪增多，摸起来逐渐费力，腰线逐渐变淡。
+                        <div class="bcs-options">
+                          <label><input type="radio" name="body-score" value="6" aria-label="BCS 6 分"> 6 分</label>
+                          <label><input type="radio" name="body-score" value="7" aria-label="BCS 7 分"> 7 分</label>
+                        </div>
+                      </td></tr>
+                      <tr><th scope="row">8–9 · 明显偏重</th><td>肋骨难以摸到，腰线不明显，腹部脂肪垫明显。
+                        <div class="bcs-options">
+                          <label><input type="radio" name="body-score" value="8" aria-label="BCS 8 分"> 8 分</label>
+                          <label><input type="radio" name="body-score" value="9" aria-label="BCS 9 分"> 9 分</label>
+                        </div>
+                      </td></tr>
+                    </tbody>
+                  </table>
+                </details>
+                <div class="estimate" id="estimate" aria-live="polite"></div>
+              </div>
+            </div>
+            <details class="feeding-help">
+              <summary>喂养选项会影响多少？</summary>
+              <dl>
+                <dt>成猫维持</dt>
+                <dd>用当前体重计算 RER（静息能量需求），再乘以所选的维持系数。</dd>
+                <dt>成猫减重</dt>
+                <dd>用目标体重计算 RER，再乘以减重系数 0.8。已绝育、未绝育和易胖的维持系数只用于成猫维持。</dd>
+                <dt>幼猫生长</dt>
+                <dd>用当前体重计算 RER，再乘以 2.5。生长发育需要额外能量。</dd>
+              </dl>
+              <p><strong>成猫维持怎么选？</strong> 以 4 kg 成猫为例：</p>
+              <dl>
+                <dt>已绝育 · 约 238 千卡/天</dt>
+                <dd>绝育后，维持体重所需的能量通常会降低。工具采用 1.2 × RER，同体重下比未绝育的估算少约 14%。</dd>
+                <dt>未绝育 · 约 277 千卡/天</dt>
+                <dd>未绝育成猫通常需要更多能量来维持体重，指南给出的维持系数也较高。工具采用 1.4 × RER。</dd>
+                <dt>易胖 · 约 198 千卡/天</dt>
+                <dd>活动少或容易增重的猫，维持体重时可能需要更少热量。指南给这类猫的起始系数是 1.0 × RER，比本工具的已绝育选项少约 17%。已绝育的猫也可以属于这类。</dd>
+              </dl>
+              <p>这些是起始估算。猫粮与分配比例相同时，按占比计算的克数会随热量调整。固定克数的猫粮仍按输入值计算。</p>
+              <a class="source-link" href="https://www.merckvetmanual.com/multimedia/table/daily-maintenance-energy-requirements-for-dogs-and-cats" target="_blank" rel="noreferrer">Merck 喂养系数</a>
+              <a class="source-link" href="https://www.aaha.org/resources/2021-aaha-nutrition-and-weight-management-guidelines/weight-reduction-in-the-obese-pet/0/" target="_blank" rel="noreferrer">AAHA 维持与减重系数</a>
+              <a class="source-link" href="https://www.aaha.org/resources/2021-aaha-nutrition-and-weight-management-guidelines/prevention-of-obesity/0/" target="_blank" rel="noreferrer">AAHA 绝育与体重指南</a>
+            </details>
+          </section>
+
+          <section class="panel form-panel" aria-labelledby="food-heading">
+            <div class="panel-head">
+              <div><h2 id="food-heading">正在喂的猫粮</h2><p>按包装填写热量和单位（1 千卡 = 4.184 千焦）。</p></div>
+            </div>
+            <div class="food-list" id="food-list" aria-live="polite"></div>
+            <div class="mix-footer">
+              <div class="mix-total" id="mix-total" aria-live="polite" hidden></div>
+              <button class="add-food" id="add-food" type="button">＋ 添加猫粮</button>
+            </div>
+            <details class="share-help" id="share-help" hidden>
+              <summary>剩余热量怎么算？</summary>
+              先扣除按目标克数填写的猫粮提供的热量，再按占比分配剩余热量。
+            </details>
+            <p class="live-message" id="live-message" aria-live="polite"></p>
+          </section>
+        </div>
+
+        <section class="panel result-panel" aria-labelledby="result-heading">
+          <div class="empty-state" id="empty-state">
+            <div class="empty-inner">
+              <h2 id="result-heading">每日喂食量会显示在这里</h2>
+              <p id="empty-help" aria-live="polite">填写体重和猫粮热量，结果会根据所选阶段自动更新。</p>
+            </div>
+          </div>
+          <div id="result-content" hidden>
+            <div class="result-top">
+              <h2>每日总热量</h2>
+              <div class="result-amount"><strong id="total-kcal">—</strong><span>千卡 / 天</span></div>
+            </div>
+            <div class="result-body">
+              <div class="scenario-line"><span>喂养阶段</span><strong id="scenario-name">—</strong></div>
+              <div class="portion-results" id="portion-results"></div>
+              <div class="formula-card">
+                <p class="formula-title">本次使用的公式</p>
+                <dl class="formula-steps">
+                  <div>
+                    <dt>静息能量需求（RER）</dt>
+                    <dd><span>70 × <span id="formula-weight"></span><sup>0.75</sup></span><strong>= <span id="formula-rer"></span> <small>千卡/天</small></strong></dd>
+                  </div>
+                  <div>
+                    <dt>每日目标热量</dt>
+                    <dd><span>RER × <span id="formula-factor"></span></span><strong>= <span id="formula-daily"></span> <small>千卡/天</small></strong></dd>
+                  </div>
+                </dl>
+                <p class="formula-context" id="formula-context"></p>
+                <a class="source-link" id="formula-source" href="#" target="_blank" rel="noreferrer">查看兽医指南来源</a>
+                <a class="source-link" id="rer-source" href="https://www.aaha.org/wp-content/uploads/2021/06/new-2021-aaha-nutrition-and-weight-management-guidelines-with-ref.pdf" target="_blank" rel="noreferrer">查看 AAHA 的 RER 公式</a>
+              </div>
+              <details>
+                <summary>查看热量分配与克数计算</summary>
+                <div class="detail-list" id="calculation-details"></div>
+              </details>
+              <p class="fine-print">这是基于指南公式的起始估算。猫咪个体需求会有差异，请观察体重和体况变化，并按兽医建议调整。</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <template id="food-template">
+      <article class="food-card">
+        <div class="food-fields">
+          <div class="field food-name-field">
+            <label class="food-name-label">猫粮名称 <span class="optional">选填</span></label>
+            <div class="food-name-input">
+              <input type="text" data-field="name" maxlength="40" autocomplete="off">
+              <button class="remove-food" type="button" aria-label="移除此款猫粮">移除</button>
+            </div>
+          </div>
+          <div class="field">
+            <label class="energy-label">猫粮热量</label>
+            <div class="energy-input"><input type="number" data-field="energy" step="any" inputmode="decimal" autocomplete="off"><select data-field="unit" aria-label="热量单位"><option value="kj">kJ/100g</option><option value="kj/kg">kJ/kg</option><option value="kcal">kcal/100g</option><option value="kcal/kg">kcal/kg</option></select></div>
+          </div>
+          <div class="field">
+            <label>计算方式</label>
+            <select data-field="method">
+              <option value="share">热量占比</option>
+              <option value="grams">目标克数</option>
+            </select>
+          </div>
+          <div class="field portion-share">
+            <label class="portion-label">每日热量占比</label>
+            <div class="percent-input"><input type="number" data-field="share" min="0" max="100" step="1" inputmode="numeric" aria-label="每日热量占比"><span class="percent-unit">%</span></div>
+          </div>
+          <div class="field portion-fixed" hidden>
+            <label>每日目标克数</label>
+            <div class="percent-input"><input type="number" data-field="grams" min="1" step="1" inputmode="numeric"><span class="percent-unit">克</span></div>
+          </div>
+        </div>
+      </article>
+    </template>
+
+    <script>
+      (() => {
+        const MERCK_SOURCE = 'https://www.merckvetmanual.com/multimedia/table/daily-maintenance-energy-requirements-for-dogs-and-cats';
+        const AAHA_SOURCE = 'https://www.aaha.org/wp-content/uploads/2021/06/new-2021-aaha-nutrition-and-weight-management-guidelines-with-ref.pdf';
+        const AAHA_BCS_SOURCE = 'https://www.aaha.org/wp-content/uploads/globalassets/02-guidelines/2021-nutrition-and-weight-management/resourcepdfs/nutritiongl_table2.pdf';
+        const KCAL_PER_KJ = 1 / 4.184;
+        const MAX_FOODS = 5;
+        let useEstimatedTarget = false;
+        const foods = [{ name: null, energy: '', unit: 'kj', method: 'share', share: 100, grams: null }];
+        const defaultName = (index) => `猫粮${'一二三四五'[index]}`;
+        const foodName = (food, index) => food.name?.trim() || defaultName(index);
+        const validShare = (share) => Number.isInteger(share) && share >= 0 && share <= 100;
+        const shareFoods = () => foods.filter((food) => food.method === 'share');
+
+        const $ = (selector, root = document) => root.querySelector(selector);
+        const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+        const nodes = {
+          foodList: $('#food-list'),
+          addFood: $('#add-food'),
+          mixTotal: $('#mix-total'),
+          currentWeight: $('#current-weight'),
+          targetWeight: $('#target-weight'),
+          targetField: $('#target-field'),
+          maintenanceFactor: $('#maintenance-factor'),
+          neuterField: $('#neuter-field'),
+          estimate: $('#estimate'),
+          emptyState: $('#empty-state'),
+          resultContent: $('#result-content'),
+          totalKcal: $('#total-kcal'),
+          scenarioName: $('#scenario-name'),
+          portionResults: $('#portion-results'),
+          formulaWeight: $('#formula-weight'),
+          formulaRer: $('#formula-rer'),
+          formulaFactor: $('#formula-factor'),
+          formulaDaily: $('#formula-daily'),
+          formulaContext: $('#formula-context'),
+          formulaSource: $('#formula-source'),
+          rerSource: $('#rer-source'),
+          calculationDetails: $('#calculation-details'),
+          liveMessage: $('#live-message'),
+          emptyHelp: $('#empty-help')
+        };
+
+        const numberFrom = (input) => {
+          const value = input.value.trim();
+          if (value === '') return null;
+          const number = Number(value);
+          return Number.isFinite(number) ? number : null;
+        };
+        const validRange = (value, min, max) => value !== null && value >= min && value <= max;
+        const isPositive = (value) => value !== null && Number.isFinite(value) && value > 0;
+        const roundOne = (value) => (Math.round((value + Number.EPSILON) * 10) / 10).toFixed(1);
+        const fixed = (value, digits = 2) => Number(value.toFixed(digits)).toString();
+        const selectedMode = () => $('input[name="mode"]:checked').value;
+
+        function renderFoodCards(focusLast = false) {
+          nodes.foodList.replaceChildren();
+          foods.forEach((food, index) => {
+            const card = $('#food-template').content.firstElementChild.cloneNode(true);
+            const nameInput = $('[data-field="name"]', card);
+            const energyInput = $('[data-field="energy"]', card);
+            const unitInput = $('[data-field="unit"]', card);
+            const shareInput = $('[data-field="share"]', card);
+            for (const field of ['name', 'energy', 'method', 'share', 'grams']) {
+              const input = $(`[data-field="${field}"]`, card);
+              input.id = `food-${index}-${field}`;
+              input.closest('.field').querySelector('label').htmlFor = input.id;
+            }
+            nameInput.value = food.name ?? defaultName(index);
+            nameInput.placeholder = defaultName(index);
+            const methodInput = $('[data-field="method"]', card);
+            methodInput.value = food.method;
+            methodInput.setAttribute('aria-label', `${defaultName(index)} 计算方式`);
+            const gramsInput = $('[data-field="grams"]', card);
+            gramsInput.value = food.grams;
+            gramsInput.setAttribute('aria-label', `${defaultName(index)} 每日目标克数`);
+            nameInput.setAttribute('aria-label', `猫粮 ${index + 1} 名称，选填`);
+            energyInput.value = food.energy;
+            energyInput.setAttribute('aria-label', `猫粮 ${index + 1} 热量`);
+            unitInput.value = food.unit;
+            unitInput.setAttribute('aria-label', `猫粮 ${index + 1} 热量单位`);
+            shareInput.value = food.share;
+            shareInput.setAttribute('aria-label', `猫粮 ${index + 1} 每日热量占比，百分比整数`);
+            $('.remove-food', card).hidden = foods.length === 1;
+            $('.remove-food', card).addEventListener('click', () => removeFood(index));
+            nodes.foodList.append(card);
+          });
+          nodes.addFood.disabled = foods.length >= MAX_FOODS;
+          nodes.addFood.textContent = foods.length >= MAX_FOODS ? '已达 5 款上限' : '＋ 添加猫粮';
+          updateMixTotal();
+          if (focusLast) $('[data-field="name"]', nodes.foodList.lastElementChild)?.focus();
+        }
+
+        function updateMixTotal() {
+          const proportional = shareFoods();
+          const mixed = proportional.length < foods.length;
+          $('#share-help').hidden = !mixed || !proportional.length;
+          const label = mixed ? '剩余热量占比' : '每日热量占比';
+          const sum = proportional.length === 1 ? 100 : proportional.reduce(
+            (total, food) => total + (validShare(food.share) ? food.share : 0), 0
+          );
+          const complete = proportional.length === 1
+            || (sum === 100 && proportional.every((food) => validShare(food.share)));
+          $$('.food-card', nodes.foodList).forEach((card, index) => {
+            const fixed = foods[index].method === 'grams';
+            const share = $('[data-field="share"]', card);
+            $('.portion-share', card).hidden = fixed;
+            $('.portion-fixed', card).hidden = !fixed;
+            $('.portion-label', card).textContent = label;
+            share.setAttribute('aria-label', `${defaultName(index)} ${label}`);
+            share.readOnly = proportional.length === 1 && !fixed;
+            if (share.readOnly) share.value = 100;
+          });
+          nodes.mixTotal.hidden = complete;
+          nodes.mixTotal.innerHTML = proportional.length
+            ? `${label}合计 <strong>${sum}%</strong>`
+            : '<strong>至少一款猫粮须按占比计算</strong>';
+          return complete;
+        }
+
+        function addFood() {
+          if (foods.length >= MAX_FOODS) return;
+          const proportional = shareFoods();
+          const previous = proportional.at(-1);
+          const previousShare = proportional.length === 1 ? 100
+            : validShare(previous?.share) ? previous.share : 0;
+          if (previous) previous.share = Math.ceil(previousShare / 2);
+          foods.push({
+            name: null, energy: '', unit: 'kj', method: 'share',
+            share: previous ? Math.floor(previousShare / 2) : 100, grams: null
+          });
+          renderFoodCards(true);
+          updateResults();
+        }
+
+        function removeFood(index) {
+          if (foods.length <= 1) return;
+          foods.splice(index, 1);
+          renderFoodCards();
+          updateResults();
+        }
+
+        function currentFoodInputs() {
+          const singleShare = shareFoods().length === 1;
+          return foods.map((food, index) => ({
+            ...food, index,
+            share: singleShare && food.method === 'share' ? 100 : food.share,
+            energyValue: food.energy === '' ? null : Number(food.energy),
+            perKilogram: food.unit.endsWith('/kg'),
+            inKilojoules: food.unit.startsWith('kj')
+          }));
+        }
+
+        function showModeFields() {
+          const mode = selectedMode();
+          const isLoss = mode === 'loss';
+          const isMaintenance = mode === 'maintenance';
+          nodes.targetField.hidden = !isLoss;
+          nodes.neuterField.hidden = !isMaintenance;
+        }
+
+        function updateEstimate() {
+          const weight = numberFrom(nodes.currentWeight);
+          const score = Number($('input[name="body-score"]:checked')?.value);
+          nodes.estimate.classList.remove('visible');
+          nodes.estimate.replaceChildren();
+          if (selectedMode() !== 'loss' || !Number.isInteger(score) || score < 6 || score > 9) return;
+          if (!isPositive(weight)) {
+            if (useEstimatedTarget) nodes.targetWeight.value = '';
+            return;
+          }
+
+          const overweightPercent = (score - 5) * 10;
+          const estimate = weight / (1 + overweightPercent / 100);
+          const text = document.createElement('p');
+          text.innerHTML = `按 BCS ${score}/9 和约 ${overweightPercent}% 超重比例粗估，参考目标体重约 <strong>${roundOne(estimate)} kg</strong>。`;
+          if (useEstimatedTarget) {
+            const rounded = Number(estimate.toFixed(2));
+            nodes.targetWeight.value = rounded > 0 && rounded < weight ? rounded : estimate;
+          }
+          nodes.estimate.append(text, makeElement('p', '', '粗略估值，可直接编辑目标体重。'));
+          nodes.estimate.classList.add('visible');
+        }
+
+        function makeElement(tag, className, content) {
+          const element = document.createElement(tag);
+          if (className) element.className = className;
+          if (content !== undefined) element.textContent = content;
+          return element;
+        }
+
+        function foodDensityKcal(food) {
+          const per100g = food.perKilogram ? food.energyValue / 10 : food.energyValue;
+          return food.inKilojoules ? per100g * KCAL_PER_KJ : per100g;
+        }
+
+        function buildCalculation(weight, targetWeight, mode, factor, portions, remainingKcal) {
+          const rer = 70 * Math.pow(mode === 'loss' ? targetWeight : weight, 0.75);
+          const multiplier = mode === 'loss' ? 0.8 : mode === 'kitten' ? 2.5 : factor;
+          const dailyKcal = rer * multiplier;
+          let context;
+          let source;
+          let scenario;
+          let formulaInputWeight;
+
+          if (mode === 'maintenance') {
+            scenario = '成猫维持';
+            formulaInputWeight = weight;
+            const factorName = factor === 1.2 ? '已绝育' : factor === 1.4 ? '未绝育' : '易胖';
+            context = `以当前体重 ${fixed(weight)} kg 估算，采用「${factorName}」系数。`;
+            source = MERCK_SOURCE;
+          } else if (mode === 'loss') {
+            scenario = '成猫减重';
+            formulaInputWeight = targetWeight;
+            context = `以目标体重 ${fixed(targetWeight)} kg 估算。`;
+            source = AAHA_SOURCE;
+          } else {
+            scenario = '幼猫生长';
+            formulaInputWeight = weight;
+            context = `以当前体重 ${fixed(weight)} kg 估算，适用于已断奶、未满一岁的健康幼猫。`;
+            source = MERCK_SOURCE;
+          }
+
+          nodes.totalKcal.textContent = String(Math.round(dailyKcal));
+          nodes.scenarioName.textContent = scenario;
+          nodes.formulaWeight.textContent = fixed(formulaInputWeight);
+          nodes.formulaRer.textContent = fixed(rer);
+          nodes.formulaFactor.textContent = fixed(multiplier, 1);
+          nodes.formulaDaily.textContent = fixed(dailyKcal);
+          nodes.formulaContext.textContent = context;
+          nodes.formulaSource.href = source;
+          nodes.formulaSource.textContent = mode === 'loss' ? '查看 AAHA 减重指南（0.8 × RER）' : '查看 Merck 场景系数表';
+          nodes.rerSource.hidden = mode === 'loss';
+          nodes.portionResults.replaceChildren();
+          nodes.calculationDetails.replaceChildren();
+
+          const detailWeightLabel = mode === 'loss' ? '目标体重' : '当前体重';
+          const detailItems = [
+            { title: '静息能量需求（RER）', lines: [`RER = 70 × ${detailWeightLabel}^0.75 = ${fixed(rer)} 千卡/天`, `代入体重：${fixed(formulaInputWeight)} kg`] },
+            { title: '每日目标热量', lines: [`${scenario}公式得出 ${fixed(dailyKcal)} 千卡/天`, `结果展示为 ${Math.round(dailyKcal)} 千卡/天`] }
+          ];
+
+          const mixed = portions.some((food) => food.method === 'grams');
+          if (mixed) {
+            detailItems.push({ title: '剩余热量', lines: [
+              `每日目标热量 − 固定克数提供的热量 = ${fixed(remainingKcal)} 千卡/天`
+            ] });
+          }
+
+          portions.forEach((food) => {
+            const { density, allocatedKcal, grams } = food;
+            const byGrams = food.method === 'grams';
+            const displayName = foodName(food, food.index);
+            const shareLabel = mixed ? '剩余热量占比' : '每日热量占比';
+            const portionLabel = byGrams ? '目标克数' : `${shareLabel} ${food.share}%`;
+            const row = makeElement('div', 'portion-row');
+            const name = makeElement('div', 'portion-name');
+            name.append(makeElement('strong', '', displayName), makeElement('span', '', `${portionLabel} · ${roundOne(allocatedKcal)} 千卡/天`));
+            const amount = makeElement('div', 'portion-grams');
+            amount.append(makeElement('strong', '', roundOne(grams)), makeElement('span', '', '克 / 天'));
+            row.append(name, amount);
+            nodes.portionResults.append(row);
+
+            const originalUnit = food.inKilojoules ? '千焦' : '千卡';
+            const originalBasis = food.perKilogram ? '千克' : '100克';
+            const divisors = [food.perKilogram ? ' ÷ 10' : '', food.inKilojoules ? ' ÷ 4.184' : ''].join('');
+            const conversion = divisors
+              ? `${fixed(food.energyValue)}${divisors} = ${fixed(density)} 千卡/100克`
+              : `${fixed(density)} 千卡/100克`;
+            detailItems.push({
+              title: `${displayName} · ${portionLabel}`,
+              lines: [
+                `热量换算：${conversion}`,
+                ...(byGrams ? [
+                  `固定热量：${grams} × ${fixed(density)} ÷ 100 = ${fixed(allocatedKcal)} 千卡/天`
+                ] : [
+                  `该粮目标热量：${fixed(remainingKcal)} × ${food.share}% = ${fixed(allocatedKcal)} 千卡/天`,
+                  `每日克数：${fixed(allocatedKcal)} ÷ ${fixed(density)} × 100 = ${roundOne(grams)} 克/天`
+                ]),
+                `包装输入：${fixed(food.energyValue)} ${originalUnit}/${originalBasis}`
+              ]
+            });
+          });
+
+          detailItems.forEach((item) => {
+            const detail = makeElement('div', 'detail-item');
+            detail.append(makeElement('strong', '', item.title));
+            item.lines.forEach((line) => detail.append(makeElement('p', '', line)));
+            nodes.calculationDetails.append(detail);
+          });
+
+          if (mode === 'loss') {
+            const link = makeElement('a', 'source-link');
+            link.href = AAHA_BCS_SOURCE;
+            link.target = '_blank';
+            link.rel = 'noreferrer';
+            link.textContent = '查看 BCS 与超重比例参考表';
+            const detail = makeElement('div', 'detail-item');
+            detail.append(makeElement('strong', '', '目标体重估算参考'));
+            detail.append(makeElement('p', '', '估算目标体重 = 当前体重 ÷ (1 + 估计超重比例)'));
+            detail.append(makeElement('p', '', 'BCS 评分与超重比例的关系仅供粗略估算，请由你确认目标体重。'));
+            detail.append(link);
+            nodes.calculationDetails.append(detail);
+          }
+        }
+
+        function updateResults() {
+          showModeFields();
+          updateEstimate();
+          const mode = selectedMode();
+          const currentWeight = numberFrom(nodes.currentWeight);
+          const targetWeight = numberFrom(nodes.targetWeight);
+          const factor = Number(nodes.maintenanceFactor.value);
+          const foodValues = currentFoodInputs();
+          const sharesValid = updateMixTotal();
+          const gramsValid = foodValues.every((food) =>
+            food.method !== 'grams' || (Number.isInteger(food.grams) && food.grams > 0)
+          );
+          const weightsValid = isPositive(currentWeight)
+            && (mode !== 'loss' || (isPositive(targetWeight) && targetWeight < currentWeight));
+          const foodsValid = foodValues.every((food) => isPositive(food.energyValue));
+          const validMode = mode === 'maintenance' || mode === 'loss' || mode === 'kitten';
+          const calculationWeight = mode === 'loss' ? targetWeight : currentWeight;
+          const multiplier = mode === 'loss' ? 0.8 : mode === 'kitten' ? 2.5 : factor;
+          const estimatedKcal = isPositive(calculationWeight)
+            ? 70 * Math.pow(calculationWeight, 0.75) * multiplier
+            : Number.NaN;
+          const fixedKcal = foodValues.reduce((total, food) =>
+            total + (food.method === 'grams' ? food.grams / 100 * foodDensityKcal(food) : 0), 0);
+          const difference = estimatedKcal - fixedKcal;
+          const tolerance = Number.EPSILON * Math.max(estimatedKcal, fixedKcal) * foodValues.length;
+          const remainingKcal = Number.isFinite(difference) && Math.abs(difference) <= tolerance ? 0 : difference;
+          const portions = foodValues.map((food) => {
+            const density = foodDensityKcal(food);
+            const byGrams = food.method === 'grams';
+            const allocatedKcal = byGrams ? food.grams / 100 * density : remainingKcal * (food.share / 100);
+            const grams = byGrams ? food.grams : allocatedKcal / density * 100;
+            return { ...food, density, allocatedKcal, grams };
+          });
+          const displayedAmountsValid = isPositive(estimatedKcal) && Number.isFinite(fixedKcal)
+            && portions.every(({ density, grams }) => isPositive(density) && Number.isFinite(grams * 10));
+          const exceedsTarget = Number.isFinite(remainingKcal) && remainingKcal < 0;
+          const valid = validMode && weightsValid && foodsValid && sharesValid && gramsValid
+            && displayedAmountsValid && !exceedsTarget;
+
+          nodes.emptyState.hidden = valid;
+          nodes.resultContent.hidden = !valid;
+          nodes.liveMessage.textContent = '';
+
+          if (valid) {
+            nodes.emptyHelp.textContent = '每日喂食量会根据当前输入自动更新。';
+            buildCalculation(currentWeight, targetWeight, mode, factor, portions, remainingKcal);
+            return;
+          }
+
+          let message = '';
+          if (!isPositive(currentWeight)) {
+            nodes.emptyHelp.textContent = '填写体重和猫粮热量，结果会根据所选阶段自动更新。';
+            return;
+          }
+          if (mode === 'loss' && targetWeight === null) message = '填写已确认的目标体重后，会显示减重喂食量。';
+          else if (mode === 'loss' && !isPositive(targetWeight)) message = '目标体重需大于 0。';
+          else if (mode === 'loss' && targetWeight >= currentWeight) message = '减重模式的目标体重需要低于当前体重。';
+          else if (!foodsValid) message = '请为每款猫粮填写有效的热量。';
+          else if (!shareFoods().length) message = '至少一款猫粮须按占比计算。';
+          else if (!gramsValid) message = '请填写每日目标克数，使用大于 0 的整数。';
+          else if (exceedsTarget) message = `固定克数提供的热量超出每日目标 ${fixed(-remainingKcal) === '0' ? '不到 0.01' : fixed(-remainingKcal)} 千卡。`;
+          else if (!sharesValid) message = '请检查热量占比，使用整数并让合计等于 100%。';
+          else if (!displayedAmountsValid) message = '当前数值超出可计算范围，请检查体重与猫粮热量。';
+          nodes.liveMessage.textContent = message;
+          nodes.emptyHelp.textContent = message || '填写体重和猫粮热量，结果会根据所选阶段自动更新。';
+        }
+
+        for (const field of [nodes.currentWeight, nodes.targetWeight]) {
+          field.addEventListener('beforeinput', (event) => {
+            if (event.inputType !== 'insertText' || !event.data) return;
+            const next = field.value.slice(0, field.selectionStart)
+              + event.data.replace(',', '.')
+              + field.value.slice(field.selectionEnd);
+            if (!/^\d*(?:\.\d*)?$/.test(next)) event.preventDefault();
+          });
+          field.addEventListener('input', (event) => {
+            const value = field.value.trim().replace(',', '.');
+            const decimal = /^\d*(?:\.\d*)?$/.test(value);
+            const typingDecimal = ['insertText', 'deleteContentBackward', 'deleteContentForward'].includes(event.inputType);
+            if (decimal && isPositive(Number(value))) {
+              if (field.value !== value) field.value = value;
+            } else if (typingDecimal && /^0*\.(?:0*)$/.test(value)) {
+              if (field.value !== value) field.value = value;
+            } else if (typingDecimal && /^0+$/.test(value) && event.inputType === 'insertText') {
+              field.value = '0.';
+            } else {
+              field.value = '';
+            }
+          });
+          field.addEventListener('blur', () => {
+            if (!isPositive(numberFrom(field))) field.value = '';
+          });
+        }
+
+        nodes.addFood.addEventListener('click', addFood);
+        function handleFieldChange(event) {
+          const input = event.target;
+          const field = input.dataset.field;
+          if (input === nodes.targetWeight) useEstimatedTarget = false;
+          if (field) {
+            const card = input.closest('.food-card');
+            const index = $$('.food-card', nodes.foodList).indexOf(card);
+            const food = foods[index];
+            if (field === 'share' && input.readOnly) return;
+            food[field] = field === 'share' || field === 'grams' ? numberFrom(input) : input.value;
+            if (field === 'method') {
+              $$('.food-card', nodes.foodList).forEach((row, rowIndex) => {
+                $('[data-field="share"]', row).value = foods[rowIndex].share;
+              });
+            }
+          }
+          if (field || input.matches('#current-weight, #target-weight, #maintenance-factor, input[name="mode"]')) {
+            updateResults();
+          }
+        }
+        function applyBodyScore(event) {
+          if (!event.target.matches('input[name="body-score"]')) return;
+          useEstimatedTarget = true;
+          updateResults();
+        }
+        document.addEventListener('click', applyBodyScore);
+        document.addEventListener('change', applyBodyScore);
+        document.addEventListener('input', (event) => {
+          if (!event.target.matches('select')) handleFieldChange(event);
+        });
+        document.addEventListener('change', (event) => {
+          if (event.target.matches('select, input[name="mode"]')) handleFieldChange(event);
+        });
+
+        renderFoodCards();
+        updateResults();
+      })();
+    </script>
+  </body>
+</html>
